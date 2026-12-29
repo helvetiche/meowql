@@ -561,6 +561,10 @@ impl EngineRuntime for PostgresEngine {
     }
 
     async fn query(&self, conn: &ConnectionInfo, sql: &str) -> Result<QueryResult> {
+        // Validate before checkout so a blank statement never discards a warm pooled connection.
+        if sql.trim().is_empty() {
+            return Err(RuntimeError::InvalidInput("SQL is empty".into()));
+        }
         let key = ConnectionKey::from(conn);
         if let Some(session) = self.pool.checkout(&key) {
             return match self::sql::query_on(&session.client, sql).await {

@@ -20,36 +20,27 @@ import type {
   QueryResult,
   RuntimeEvent,
 } from "@/lib/types";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { HubSkeleton } from "@/components/HubSkeleton";
 import { NotificationBar } from "@/components/NotificationBar";
 import { TabBar, type WorkspaceTab } from "@/components/TabBar";
 
-// The hub and workspace are separate chunks: only the visible view is parsed on startup.
+// The hub, workspace and modals are separate chunks: only what is visible is parsed on startup.
 const HubView = lazy(() =>
   import("@/components/HubView").then((module) => ({ default: module.HubView })),
 );
 const ConsoleView = lazy(() =>
   import("@/components/ConsoleView").then((module) => ({ default: module.ConsoleView })),
+);
+const NewDatabaseDialog = lazy(() =>
+  import("@/components/NewDatabaseDialog").then((module) => ({
+    default: module.NewDatabaseDialog,
+  })),
+);
+const UninstallDialog = lazy(() =>
+  import("@/components/UninstallDialog").then((module) => ({
+    default: module.UninstallDialog,
+  })),
 );
 
 const DEFAULT_SQL = "SELECT version();";
@@ -520,6 +511,7 @@ export default function App() {
                     engineName={engine.name}
                     instance={tabInstance}
                     database={database}
+                    active={active}
                     busy={busy}
                     sql={session.sql}
                     result={session.result}
@@ -588,32 +580,14 @@ export default function App() {
           </div>
         )}
 
-        {engine && instance && (
-          <AlertDialog open={confirmUninstall} onOpenChange={setConfirmUninstall}>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle className="text-lg text-primary">
-                  Uninstall {engine.name}?
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  Stops the server and deletes all databases, the cluster and the downloaded{" "}
-                  {engine.name} binaries. This cannot be undone.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel variant="secondary">Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  variant="destructive"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    void handleUninstall(engine.id);
-                  }}
-                >
-                  Uninstall
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+        {confirmUninstall && engine && instance && (
+          <Suspense fallback={null}>
+            <UninstallDialog
+              engineName={engine.name}
+              onOpenChange={setConfirmUninstall}
+              onConfirm={() => void handleUninstall(engine.id)}
+            />
+          </Suspense>
         )}
       </main>
 
@@ -624,64 +598,22 @@ export default function App() {
         onClear={() => setActivity([])}
       />
 
-      <Dialog
-        open={newDatabaseTarget !== null}
-        onOpenChange={(open) => {
-          if (!open && !creatingDatabase) setNewDatabaseTarget(null);
-        }}
-      >
-        <DialogContent showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle className="text-lg text-primary">New database</DialogTitle>
-            <DialogDescription>
-              Creates a database on {newDatabaseTarget?.connection.host}:
-              {newDatabaseTarget?.connection.port} and opens it in a new tab.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            className="flex flex-col gap-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void handleCreateDatabase();
+      {newDatabaseTarget && (
+        <Suspense fallback={null}>
+          <NewDatabaseDialog
+            target={newDatabaseTarget}
+            name={newDatabaseName}
+            error={newDatabaseError}
+            creating={creatingDatabase}
+            onNameChange={setNewDatabaseName}
+            onOpenChange={(open) => {
+              if (!open && !creatingDatabase) setNewDatabaseTarget(null);
             }}
-          >
-            <Input
-              autoFocus
-              value={newDatabaseName}
-              onChange={(event) => setNewDatabaseName(event.target.value)}
-              placeholder="my_database"
-              spellCheck={false}
-              autoCapitalize="off"
-              autoCorrect="off"
-              disabled={creatingDatabase}
-              aria-label="Database name"
-              aria-invalid={newDatabaseError ? true : undefined}
-              className="h-10 rounded-xl border-0 bg-muted px-3 font-mono text-[13px] shadow-xs md:text-[13px]"
-            />
-            {newDatabaseError && (
-              <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-destructive">
-                {newDatabaseError}
-              </p>
-            )}
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setNewDatabaseTarget(null)}
-                disabled={creatingDatabase}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={creatingDatabase || newDatabaseName.trim().length === 0}
-              >
-                {creatingDatabase ? "Creating…" : "Create database"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+            onCancel={() => setNewDatabaseTarget(null)}
+            onSubmit={() => void handleCreateDatabase()}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

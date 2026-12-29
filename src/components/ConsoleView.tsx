@@ -21,6 +21,8 @@ interface ConsoleViewProps {
   instance: InstanceInfo;
   /** Database this tab is connected to. */
   database: string;
+  /** False while this tab is hidden, so background tabs skip schema refreshes. */
+  active: boolean;
   busy: string | null;
   sql: string;
   result: QueryResult | null;
@@ -51,6 +53,7 @@ export function ConsoleView({
   engineName,
   instance,
   database,
+  active,
   busy,
   sql,
   result,
@@ -94,6 +97,7 @@ export function ConsoleView({
         database={database}
         sql={sql}
         busy={busy}
+        active={active}
         refreshKey={schemaVersion}
         onPreviewTable={onPreviewTable}
         onLoadSample={onLoadSample}

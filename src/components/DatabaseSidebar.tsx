@@ -49,6 +49,8 @@ interface DatabaseSidebarProps {
   database: string;
   sql: string;
   busy: string | null;
+  /** Hidden tabs keep their state but skip schema refreshes until they become active again. */
+  active: boolean;
   /** Bumped when data/schema changes; re-reads the table list and row counts. */
   refreshKey: unknown;
   onPreviewTable: (schema: string, table: string) => void;
@@ -69,6 +71,7 @@ export function DatabaseSidebar({
   database,
   sql,
   busy,
+  active,
   refreshKey,
   onPreviewTable,
   onLoadSample,
@@ -89,15 +92,23 @@ export function DatabaseSidebar({
   const [tablesError, setTablesError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const lastRefreshKey = useRef<string | null>(null);
 
   useEffect(() => {
     if (!running) {
+      lastRefreshKey.current = null;
       setTables(null);
       setTablesError(null);
       setRefreshing(false);
       return;
     }
+    // Hidden tabs keep their last table list without re-querying when another tab changes data.
+    if (!active) return;
+    const refreshKeyId = `${instance.id}:${database}:${refreshKey}:${retry}`;
+    if (lastRefreshKey.current === refreshKeyId) return;
+    lastRefreshKey.current = refreshKeyId;
     let cancelled = false;
+    let completed = false;
     setTablesError(null);
     setRefreshing(true);
     void (async () => {
@@ -149,13 +160,18 @@ export function DatabaseSidebar({
           setTablesError(errorMessage(err));
         }
       } finally {
-        if (!cancelled) setRefreshing(false);
+        if (!cancelled) {
+          completed = true;
+          setRefreshing(false);
+        }
       }
     })();
     return () => {
       cancelled = true;
+      // An interrupted load must run again the next time this tab becomes visible.
+      if (!completed) lastRefreshKey.current = null;
     };
-  }, [instance.id, database, running, refreshKey, retry]);
+  }, [active, instance.id, database, running, refreshKey, retry]);
 
   useEffect(() => {
     if (!filterOpen) return;

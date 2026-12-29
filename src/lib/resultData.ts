@@ -7,6 +7,7 @@ export interface ColumnMeta {
   index: number;
   name: string;
   kind: ColumnKind;
+  /** Exact up to MAX_DIMENSION_VALUES, then capped at MAX_DIMENSION_VALUES + 1. */
   distinctCount: number;
 }
 

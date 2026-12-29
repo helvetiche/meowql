@@ -166,6 +166,21 @@ async fn postgres_install_query_restart_and_uninstall() {
     assert_eq!(multi.results[1].columns, vec!["two"]);
     assert_eq!(multi.results[1].rows, vec![vec![Some("2".into())]]);
 
+    // Oversized results stop at the row cap, cancel the server query, and the next query still
+    // works on a fresh connection.
+    let capped = manager
+        .query(&instance.id, "SELECT g FROM generate_series(1, 6000) AS g;")
+        .await
+        .unwrap();
+    assert_eq!(capped.results[0].rows.len(), 5000);
+    assert_eq!(capped.results[0].row_count, 5000);
+    assert!(capped.results[0].truncated);
+    let after_cap = manager
+        .query(&instance.id, "SELECT 3 AS three;")
+        .await
+        .unwrap();
+    assert_eq!(after_cap.results[0].rows, vec![vec![Some("3".into())]]);
+
     // A second database can be created and queried independently of the default one.
     manager
         .query(&instance.id, "CREATE DATABASE meowql_second;")
