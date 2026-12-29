@@ -1,10 +1,8 @@
 import { memo, useMemo, type ReactNode } from "react";
-import {
-  ChartBarIcon,
-  ChartDonutIcon,
-  ChartLineIcon,
-  type Icon,
-} from "@phosphor-icons/react";
+import { ChartBarIcon } from "@phosphor-icons/react/dist/csr/ChartBar";
+import { ChartDonutIcon } from "@phosphor-icons/react/dist/csr/ChartDonut";
+import { ChartLineIcon } from "@phosphor-icons/react/dist/csr/ChartLine";
+import type { Icon } from "@phosphor-icons/react";
 import { formatNumber } from "@/lib/format";
 import {
   analyzeResultSet,
@@ -76,6 +74,12 @@ const ChartSet = memo(function ChartSet({ set }: { set: ResultSet }) {
 
   return (
     <div className="flex flex-col gap-3">
+      {set.truncated && (
+        <p className="rounded-lg bg-warning-soft px-3 py-2 text-[11.5px] font-medium text-warning-foreground">
+          Charts are computed from the first {formatNumber(set.rows.length)} rows because the
+          result was capped.
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <StatTile accent label={`Total ${measureName}`} value={formatNumber(stats.total)} />
         <StatTile label={`Average ${measureName}`} value={formatNumber(stats.average)} />

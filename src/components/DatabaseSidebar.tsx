@@ -1,23 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowClockwiseIcon,
-  ArrowCounterClockwiseIcon,
-  CaretLeftIcon,
-  CaretRightIcon,
-  CheckIcon,
-  CopyIcon,
-  DatabaseIcon,
-  EyeIcon,
-  FunnelSimpleIcon,
-  MagnifyingGlassIcon,
-  PlayIcon,
-  SparkleIcon,
-  SquaresFourIcon,
-  StopIcon,
-  TableIcon,
-  XIcon,
-  type Icon,
-} from "@phosphor-icons/react";
+import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
+import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
+import { CaretLeftIcon } from "@phosphor-icons/react/dist/csr/CaretLeft";
+import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
+import { DatabaseIcon } from "@phosphor-icons/react/dist/csr/Database";
+import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
+import { FunnelSimpleIcon } from "@phosphor-icons/react/dist/csr/FunnelSimple";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { PlayIcon } from "@phosphor-icons/react/dist/csr/Play";
+import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
+import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
+import { StopIcon } from "@phosphor-icons/react/dist/csr/Stop";
+import { TableIcon } from "@phosphor-icons/react/dist/csr/Table";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import type { Icon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api";
 import {

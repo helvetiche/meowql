@@ -5,6 +5,7 @@ import {
   analyzeResultSet,
   formatPeriodLabel,
   inferColumnKind,
+  MAX_DIMENSION_VALUES,
   sumByDate,
   sumByDimension,
   summarizeMeasure,
@@ -62,6 +63,13 @@ function salesRows(): (string | null)[][] {
     ["5", "2026-03-01", "Hooli", "Pro License", "Software", "Europe", "4", "299.00", "1196.00", "paid"],
   ];
 }
+
+test("analyzeColumns caps distinct tracking above the chart cardinality limit", () => {
+  const rows = Array.from({ length: 50 }, (_, index) => [`value-${index}`]);
+  const [column] = analyzeColumns(makeSet(["label"], rows));
+  assert.equal(column.kind, "text");
+  assert.equal(column.distinctCount, MAX_DIMENSION_VALUES + 1);
+});
 
 test("analyzeResultSet picks revenue, order_date and region/status for sales data", () => {
   const analysis = analyzeResultSet(makeSet(SALES_COLUMNS, salesRows()));

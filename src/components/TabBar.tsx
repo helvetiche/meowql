@@ -1,16 +1,13 @@
 import { useCallback, useState } from "react";
-import {
-  ArrowLeftIcon,
-  CaretRightIcon,
-  DatabaseIcon,
-  MagnifyingGlassIcon,
-  PlusIcon,
-  SquaresFourIcon,
-  XIcon,
-} from "@phosphor-icons/react";
+import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
+import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
+import { DatabaseIcon } from "@phosphor-icons/react/dist/csr/Database";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { api, errorMessage } from "@/lib/api";
-import { CATALOG, type CatalogEntry } from "@/lib/catalog";
-import { CARD_PALETTES } from "@/components/HubView";
+import { CARD_PALETTES, CATALOG, type CatalogEntry } from "@/lib/catalog";
 import { LIST_DATABASES_SQL, parseDatabases } from "@/lib/sql";
 import { cn } from "@/lib/utils";
 import type { EngineInfo, InstanceInfo } from "@/lib/types";

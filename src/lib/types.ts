@@ -72,6 +72,8 @@ export interface ResultSet {
   columns: string[];
   rows: (string | null)[][];
   row_count: number;
+  /** True when the backend capped this set at the row or byte budget. */
+  truncated?: boolean;
 }
 
 export interface QueryResult {

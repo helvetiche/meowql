@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightIcon, FunnelSimpleIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
+import { FunnelSimpleIcon } from "@phosphor-icons/react/dist/csr/FunnelSimple";
+import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api";
 import {
-  LIST_COLUMNS_SQL,
   compileFilter,
   detectTableRef,
   fieldKind,
+  listColumnsSql,
   selectFromTableSql,
   type FieldKind,
 } from "@/lib/sql";
@@ -146,7 +149,7 @@ export function QueryFilter({ instance, database, sql, onApply }: QueryFilterPro
     let cancelled = false;
     setError(null);
     api
-      .query(instance.id, LIST_COLUMNS_SQL, database)
+      .query(instance.id, listColumnsSql(tableSchema, tableName), database)
       .then((result) => {
         if (cancelled) return;
         const parsed = parseTables(result);

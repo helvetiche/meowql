@@ -14,16 +14,15 @@ WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
   AND n.nspname NOT LIKE 'pg_temp%'
 ORDER BY n.nspname = 'public' DESC, n.nspname, c.relname;`;
 
-/** Columns for every user table/view in the connected database; used by the query builder. */
-export const LIST_COLUMNS_SQL = `SELECT c.table_schema, c.table_name, c.column_name, c.data_type
+/** Columns for one user table or view; keeps the filter panel's catalog read small and fast. */
+export function listColumnsSql(schema: string, table: string): string {
+  return `SELECT c.table_schema, c.table_name, c.column_name, c.data_type
 FROM information_schema.columns c
-JOIN information_schema.tables t
-  ON t.table_schema = c.table_schema AND t.table_name = c.table_name
-WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema')
-  AND c.table_schema NOT LIKE 'pg_toast%'
-  AND c.table_schema NOT LIKE 'pg_temp%'
-  AND t.table_type IN ('BASE TABLE', 'VIEW')
-ORDER BY c.table_schema = 'public' DESC, c.table_schema, c.table_name, c.ordinal_position;`;
+WHERE c.table_schema = '${escapeLiteral(schema)}'
+  AND c.table_name = '${escapeLiteral(table)}'
+  AND c.table_schema NOT IN ('pg_catalog', 'information_schema')
+ORDER BY c.ordinal_position;`;
+}
 
 export interface TableRef {
   schema: string;

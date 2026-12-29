@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
 use zip::ZipArchive;
@@ -61,8 +61,11 @@ pub fn extract_zip_filtered(
             if let Some(parent) = out_path.parent() {
                 fs::create_dir_all(parent).io_ctx(format!("create {}", parent.display()))?;
             }
-            let mut out = File::create(&out_path).io_ctx(format!("create {}", out_path.display()))?;
+            let out = File::create(&out_path).io_ctx(format!("create {}", out_path.display()))?;
+            // A larger write buffer batches the decompressor's small reads into fewer disk writes.
+            let mut out = BufWriter::with_capacity(64 * 1024, out);
             io::copy(&mut entry, &mut out).io_ctx(format!("extract {}", out_path.display()))?;
+            out.flush().io_ctx(format!("extract {}", out_path.display()))?;
             #[cfg(unix)]
             if let Some(mode) = entry.unix_mode() {
                 use std::os::unix::fs::PermissionsExt;

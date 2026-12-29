@@ -1,21 +1,17 @@
-import { useState, type KeyboardEvent, type ReactNode } from "react";
-import {
-  ArrowClockwiseIcon,
-  ChartBarIcon,
-  CheckCircleIcon,
-  PlayIcon,
-  SparkleIcon,
-  TableIcon,
-  TerminalIcon,
-  WarningCircleIcon,
-} from "@phosphor-icons/react";
+import { lazy, Suspense, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
+import { ChartBarIcon } from "@phosphor-icons/react/dist/csr/ChartBar";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { PlayIcon } from "@phosphor-icons/react/dist/csr/Play";
+import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
+import { TableIcon } from "@phosphor-icons/react/dist/csr/Table";
+import { TerminalIcon } from "@phosphor-icons/react/dist/csr/Terminal";
+import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import { Button } from "@/components/ui/button";
-import { CARD_PALETTES } from "@/components/HubView";
 import { DatabaseSidebar } from "@/components/DatabaseSidebar";
 import { QueryFilter } from "@/components/QueryFilter";
-import { ResultChart } from "@/components/ResultChart";
 import { ResultTable } from "@/components/ResultTable";
-import { CATALOG } from "@/lib/catalog";
+import { CARD_PALETTES, CATALOG } from "@/lib/catalog";
 import { pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { InstanceInfo, QueryResult } from "@/lib/types";
@@ -45,6 +41,11 @@ interface ConsoleViewProps {
 }
 
 type ResultView = "table" | "chart";
+
+// Charts and aggregation code only load when the user switches to the chart view.
+const ResultChart = lazy(() =>
+  import("@/components/ResultChart").then((module) => ({ default: module.ResultChart })),
+);
 
 export function ConsoleView({
   engineName,
@@ -210,7 +211,15 @@ export function ConsoleView({
           ) : result ? (
             view === "chart" && columnarSets.length > 0 ? (
               <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
-                <ResultChart sets={columnarSets} />
+                <Suspense
+                  fallback={
+                    <div className="grid min-h-48 place-items-center text-xs font-medium text-muted-foreground">
+                      Loading chart…
+                    </div>
+                  }
+                >
+                  <ResultChart sets={columnarSets} />
+                </Suspense>
               </div>
             ) : (
               <ResultBody result={result} />
@@ -269,6 +278,16 @@ function ResultBody({ result }: { result: QueryResult }) {
           {multiple && (
             <div className="sticky left-0 w-fit px-4 pt-3 pb-1.5 text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
               {set.columns.length > 0 ? `Result ${index + 1}` : `Statement ${index + 1}`}
+            </div>
+          )}
+          {set.truncated && (
+            <div
+              className="flex items-start gap-2 bg-warning-soft px-4 py-2 text-[11.5px] font-medium text-warning-foreground"
+              role="status"
+            >
+              <WarningCircleIcon size={14} weight="bold" className="mt-0.5 shrink-0" aria-hidden="true" />
+              Showing the first {pluralize(set.rows.length, "row")} — results are capped at 5,000
+              rows / 8 MB. Add a LIMIT clause to narrow the query.
             </div>
           )}
           {set.columns.length > 0 ? (

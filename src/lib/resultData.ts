@@ -79,6 +79,9 @@ export function inferColumnKind(values: (string | null)[]): ColumnKind {
 
 /** Infers kind and distinct count for every column in one pass over the rows. */
 export function analyzeColumns(set: ResultSet): ColumnMeta[] {
+  // Chart decisions only compare distinct counts against MAX_DIMENSION_VALUES, so stop growing
+  // the set once a column is clearly above that cap; wide text columns stay O(1) memory.
+  const distinctLimit = MAX_DIMENSION_VALUES + 1;
   return set.columns.map((name, index) => {
     const distinct = new Set<string>();
     let numeric = true;
@@ -87,7 +90,7 @@ export function analyzeColumns(set: ResultSet): ColumnMeta[] {
     for (const row of set.rows) {
       const value = row[index] ?? null;
       if (value === null) continue;
-      distinct.add(value);
+      if (distinct.size < distinctLimit) distinct.add(value);
       if (numeric && !isNumericValue(value)) numeric = false;
       if (date && !isDateValue(value)) date = false;
       if (boolean && !BOOLEAN_RE.test(value)) boolean = false;

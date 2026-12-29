@@ -213,7 +213,7 @@ pub async fn query_on(client: &Client, statement: &str) -> Result<QueryResult> {
     }
 
     let started = Instant::now();
-    let mut stream = client
+    let stream = client
         .simple_query_raw(statement)
         .await
         .map_err(|err| RuntimeError::Database(format_pg_error(&err)))?;

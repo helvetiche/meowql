@@ -5,6 +5,7 @@ import {
   compileFilter,
   detectTableRef,
   fieldKind,
+  listColumnsSql,
   parseTableCounts,
   previewTableSql,
   quoteIdent,
@@ -14,6 +15,13 @@ import {
 test("quoteIdent wraps names and escapes embedded double quotes", () => {
   assert.equal(quoteIdent("sales_demo"), '"sales_demo"');
   assert.equal(quoteIdent('we"ird'), '"we""ird"');
+});
+
+test("listColumnsSql scopes the catalog read to one table and escapes literals", () => {
+  const sql = listColumnsSql("reporting", "we'ird");
+  assert.match(sql, /c\.table_schema = 'reporting'/);
+  assert.match(sql, /c\.table_name = 'we''ird'/);
+  assert.ok(!sql.includes("JOIN information_schema.tables"));
 });
 
 test("selectFromTableSql selects all columns by default and respects columns and WHERE", () => {

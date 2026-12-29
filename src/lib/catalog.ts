@@ -1,29 +1,27 @@
 ﻿import type { Icon } from "@phosphor-icons/react";
-import {
-  BracketsCurlyIcon,
-  BroadcastIcon,
-  ChartBarIcon,
-  ChartLineIcon,
-  ColumnsIcon,
-  CubeIcon,
-  DatabaseIcon,
-  FileTextIcon,
-  GaugeIcon,
-  GitBranchIcon,
-  GraphIcon,
-  HardDrivesIcon,
-  KeyIcon,
-  LeafIcon,
-  LightningIcon,
-  MagnifyingGlassIcon,
-  PulseIcon,
-  ShareNetworkIcon,
-  SparkleIcon,
-  SquaresFourIcon,
-  StackIcon,
-  TableIcon,
-  WaveformIcon,
-} from "@phosphor-icons/react";
+import { BracketsCurlyIcon } from "@phosphor-icons/react/dist/csr/BracketsCurly";
+import { BroadcastIcon } from "@phosphor-icons/react/dist/csr/Broadcast";
+import { ChartBarIcon } from "@phosphor-icons/react/dist/csr/ChartBar";
+import { ChartLineIcon } from "@phosphor-icons/react/dist/csr/ChartLine";
+import { ColumnsIcon } from "@phosphor-icons/react/dist/csr/Columns";
+import { CubeIcon } from "@phosphor-icons/react/dist/csr/Cube";
+import { DatabaseIcon } from "@phosphor-icons/react/dist/csr/Database";
+import { FileTextIcon } from "@phosphor-icons/react/dist/csr/FileText";
+import { GaugeIcon } from "@phosphor-icons/react/dist/csr/Gauge";
+import { GitBranchIcon } from "@phosphor-icons/react/dist/csr/GitBranch";
+import { GraphIcon } from "@phosphor-icons/react/dist/csr/Graph";
+import { HardDrivesIcon } from "@phosphor-icons/react/dist/csr/HardDrives";
+import { KeyIcon } from "@phosphor-icons/react/dist/csr/Key";
+import { LeafIcon } from "@phosphor-icons/react/dist/csr/Leaf";
+import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { PulseIcon } from "@phosphor-icons/react/dist/csr/Pulse";
+import { ShareNetworkIcon } from "@phosphor-icons/react/dist/csr/ShareNetwork";
+import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
+import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
+import { StackIcon } from "@phosphor-icons/react/dist/csr/Stack";
+import { TableIcon } from "@phosphor-icons/react/dist/csr/Table";
+import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
 
 export type TagTone = "blue" | "green" | "purple" | "amber" | "rose" | "teal";
 
@@ -36,6 +34,43 @@ export type EngineFamily =
   | "wideColumn"
   | "graph"
   | "timeSeries";
+
+// Muted gradients: darker bottom-left, slightly brighter top-right for a soft shine.
+// `ink` matches the bottom-left stop and is used as text color on white buttons.
+export const CARD_PALETTES: Record<EngineFamily, { gradient: string; ink: string }> = {
+  relational: {
+    gradient: "bg-linear-to-tr from-[#522a2d] via-[#653539] to-[#7a4145]",
+    ink: "#522a2d",
+  },
+  document: {
+    gradient: "bg-linear-to-tr from-[#243a2c] via-[#304a38] to-[#3d5c46]",
+    ink: "#243a2c",
+  },
+  vector: {
+    gradient: "bg-linear-to-tr from-[#332e4f] via-[#423c63] to-[#524a78]",
+    ink: "#332e4f",
+  },
+  keyValue: {
+    gradient: "bg-linear-to-tr from-[#4d3819] via-[#604623] to-[#73552c]",
+    ink: "#4d3819",
+  },
+  analytics: {
+    gradient: "bg-linear-to-tr from-[#223348] via-[#2c435b] to-[#37536f]",
+    ink: "#223348",
+  },
+  wideColumn: {
+    gradient: "bg-linear-to-tr from-[#4a3321] via-[#5d402a] to-[#705035]",
+    ink: "#4a3321",
+  },
+  graph: {
+    gradient: "bg-linear-to-tr from-[#1f403c] via-[#29524d] to-[#356660]",
+    ink: "#1f403c",
+  },
+  timeSeries: {
+    gradient: "bg-linear-to-tr from-[#213b45] via-[#2b4c59] to-[#365e6e]",
+    ink: "#213b45",
+  },
+};
 
 export interface EngineTag {
   label: string;

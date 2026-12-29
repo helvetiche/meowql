@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import { WarningCircleIcon, XCircleIcon } from "@phosphor-icons/react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
+import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
 import { api, errorMessage } from "@/lib/api";
 import { SALES_SAMPLE_QUERY, SALES_SAMPLE_SEED_SQL } from "@/lib/sampleData";
 import { previewTableSql } from "@/lib/sql";
@@ -11,7 +12,7 @@ import {
   saveActivity,
   type ActivityEntry,
 } from "@/lib/notifications";
-import { loadWorkspace, saveWorkspace } from "@/lib/workspace";
+import { loadWorkspace, saveWorkspace, type WorkspaceMemory } from "@/lib/workspace";
 import type {
   EngineInfo,
   InstanceInfo,
@@ -39,10 +40,17 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { HubSkeleton, HubView } from "@/components/HubView";
-import { ConsoleView } from "@/components/ConsoleView";
+import { HubSkeleton } from "@/components/HubSkeleton";
 import { NotificationBar } from "@/components/NotificationBar";
 import { TabBar, type WorkspaceTab } from "@/components/TabBar";
+
+// The hub and workspace are separate chunks: only the visible view is parsed on startup.
+const HubView = lazy(() =>
+  import("@/components/HubView").then((module) => ({ default: module.HubView })),
+);
+const ConsoleView = lazy(() =>
+  import("@/components/ConsoleView").then((module) => ({ default: module.ConsoleView })),
+);
 
 const DEFAULT_SQL = "SELECT version();";
 const HUB_TAB: WorkspaceTab = { id: "hub", kind: "hub", title: "Database Hub" };
@@ -162,17 +170,29 @@ export default function App() {
     [recordChanges],
   );
 
-  // Remember open tabs, the active tab and each tab's SQL across restarts.
+  // Remember open tabs, the active tab and each tab's SQL across restarts. Writes are debounced
+  // so typing in the SQL bar never waits on synchronous localStorage serialization.
+  const workspaceRef = useRef<WorkspaceMemory | null>(null);
   useEffect(() => {
     const databaseTabs = tabs.filter((tab) => tab.kind === "database");
-    saveWorkspace({
+    const memory: WorkspaceMemory = {
       tabs: databaseTabs,
       activeTabId,
       sqlByTab: Object.fromEntries(
         databaseTabs.map((tab) => [tab.id, sessions[tab.id]?.sql ?? DEFAULT_SQL]),
       ),
-    });
+    };
+    workspaceRef.current = memory;
+    const timer = window.setTimeout(() => saveWorkspace(memory), 300);
+    return () => window.clearTimeout(timer);
   }, [tabs, activeTabId, sessions]);
+  useEffect(() => {
+    const flush = () => {
+      if (workspaceRef.current) saveWorkspace(workspaceRef.current);
+    };
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
 
   // Keep the activity log across restarts.
   useEffect(() => {
@@ -480,38 +500,57 @@ export default function App() {
       <main
         className={cn("min-h-0 flex-1", showConsole ? "overflow-hidden" : "overflow-y-auto")}
       >
-        {engine &&
-          databaseTabs.map(({ tab, instance: tabInstance, database }) => {
-            const active = tab.id === activeTab.id;
-            const session = sessions[tab.id] ?? EMPTY_SESSION;
-            return (
-              <div key={tab.id} className={cn("h-full", !active && "hidden")}>
-                <ConsoleView
-                  engineName={engine.name}
-                  instance={tabInstance}
-                  database={database}
-                  busy={busy}
-                  sql={session.sql}
-                  result={session.result}
-                  queryError={session.queryError}
-                  schemaVersion={schemaVersion}
-                  banner={active ? errorBanner : undefined}
-                  onSqlChange={(value) => patchSession(tab.id, { sql: value })}
-                  onRun={() => void execute(tab.id, tabInstance.id, database, session.sql)}
-                  onLoadSample={() =>
-                    void handleLoadSalesSample(tab.id, tabInstance.id, database)
-                  }
-                  onPreviewTable={(schema, table) =>
-                    handleRunSql(tab.id, tabInstance.id, database, previewTableSql(schema, table))
-                  }
-                  onApplyQuery={(text) => handleRunSql(tab.id, tabInstance.id, database, text)}
-                  onStart={() => void handleLifecycle("start", tabInstance)}
-                  onRestart={() => void handleRestart(tabInstance)}
-                  onStop={() => void handleLifecycle("stop", tabInstance)}
-                />
+        {engine && (
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                className="grid h-full place-items-center text-xs font-medium text-muted-foreground"
+              >
+                Loading workspace…
               </div>
-            );
-          })}
+            }
+          >
+            {databaseTabs.map(({ tab, instance: tabInstance, database }) => {
+              const active = tab.id === activeTab.id;
+              const session = sessions[tab.id] ?? EMPTY_SESSION;
+              return (
+                <div key={tab.id} className={cn("h-full", !active && "hidden")}>
+                  <ConsoleView
+                    engineName={engine.name}
+                    instance={tabInstance}
+                    database={database}
+                    busy={busy}
+                    sql={session.sql}
+                    result={session.result}
+                    queryError={session.queryError}
+                    schemaVersion={schemaVersion}
+                    banner={active ? errorBanner : undefined}
+                    onSqlChange={(value) => patchSession(tab.id, { sql: value })}
+                    onRun={() => void execute(tab.id, tabInstance.id, database, session.sql)}
+                    onLoadSample={() =>
+                      void handleLoadSalesSample(tab.id, tabInstance.id, database)
+                    }
+                    onPreviewTable={(schema, table) =>
+                      handleRunSql(
+                        tab.id,
+                        tabInstance.id,
+                        database,
+                        previewTableSql(schema, table),
+                      )
+                    }
+                    onApplyQuery={(text) =>
+                      handleRunSql(tab.id, tabInstance.id, database, text)
+                    }
+                    onStart={() => void handleLifecycle("start", tabInstance)}
+                    onRestart={() => void handleRestart(tabInstance)}
+                    onStop={() => void handleLifecycle("stop", tabInstance)}
+                  />
+                </div>
+              );
+            })}
+          </Suspense>
+        )}
 
         {!showConsole && (
           <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-3.5 px-4 pb-11 pt-7">
@@ -533,14 +572,18 @@ export default function App() {
                 No engines configured.
               </div>
             ) : (
-              <HubView
-                liveEngine={engine}
-                instance={instance}
-                installing={installing}
-                progress={progress}
-                onInstall={() => void handleInstall(engine)}
-                onOpen={() => instance && openDatabaseTab(instance, instance.connection.database)}
-              />
+              <Suspense fallback={<HubSkeleton />}>
+                <HubView
+                  liveEngine={engine}
+                  instance={instance}
+                  installing={installing}
+                  progress={progress}
+                  onInstall={() => void handleInstall(engine)}
+                  onOpen={() =>
+                    instance && openDatabaseTab(instance, instance.connection.database)
+                  }
+                />
+              </Suspense>
             )}
           </div>
         )}

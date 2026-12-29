@@ -1,17 +1,15 @@
 import { useEffect, useState } from "react";
-import {
-  ArrowRightIcon,
-  ArrowSquareOutIcon,
-  BellIcon,
-  CaretDownIcon,
-  CaretUpIcon,
-  DatabaseIcon,
-  PencilSimpleIcon,
-  PlusCircleIcon,
-  TableIcon,
-  TrashIcon,
-  type Icon,
-} from "@phosphor-icons/react";
+import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
+import { ArrowSquareOutIcon } from "@phosphor-icons/react/dist/csr/ArrowSquareOut";
+import { BellIcon } from "@phosphor-icons/react/dist/csr/Bell";
+import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
+import { CaretUpIcon } from "@phosphor-icons/react/dist/csr/CaretUp";
+import { DatabaseIcon } from "@phosphor-icons/react/dist/csr/Database";
+import { PencilSimpleIcon } from "@phosphor-icons/react/dist/csr/PencilSimple";
+import { PlusCircleIcon } from "@phosphor-icons/react/dist/csr/PlusCircle";
+import { TableIcon } from "@phosphor-icons/react/dist/csr/Table";
+import { TrashIcon } from "@phosphor-icons/react/dist/csr/Trash";
+import type { Icon } from "@phosphor-icons/react";
 import type { ActivityEntry, ActivityKind } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 

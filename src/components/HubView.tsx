@@ -5,29 +5,27 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import {
-  ArrowCounterClockwiseIcon,
-  ArrowRightIcon,
-  CaretDownIcon,
-  ChartBarIcon,
-  CheckIcon,
-  ColumnsIcon,
-  CubeIcon,
-  DownloadIcon,
-  FileTextIcon,
-  FunnelSimpleIcon,
-  GraphIcon,
-  KeyIcon,
-  ListIcon,
-  MagnifyingGlassIcon,
-  SortAscendingIcon,
-  SortDescendingIcon,
-  SquaresFourIcon,
-  TableIcon,
-  TextAaIcon,
-  WaveformIcon,
-  type Icon,
-} from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
+import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
+import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
+import { ChartBarIcon } from "@phosphor-icons/react/dist/csr/ChartBar";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { ColumnsIcon } from "@phosphor-icons/react/dist/csr/Columns";
+import { CubeIcon } from "@phosphor-icons/react/dist/csr/Cube";
+import { DownloadIcon } from "@phosphor-icons/react/dist/csr/Download";
+import { FileTextIcon } from "@phosphor-icons/react/dist/csr/FileText";
+import { FunnelSimpleIcon } from "@phosphor-icons/react/dist/csr/FunnelSimple";
+import { GraphIcon } from "@phosphor-icons/react/dist/csr/Graph";
+import { KeyIcon } from "@phosphor-icons/react/dist/csr/Key";
+import { ListIcon } from "@phosphor-icons/react/dist/csr/List";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { SortAscendingIcon } from "@phosphor-icons/react/dist/csr/SortAscending";
+import { SortDescendingIcon } from "@phosphor-icons/react/dist/csr/SortDescending";
+import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
+import { TableIcon } from "@phosphor-icons/react/dist/csr/Table";
+import { TextAaIcon } from "@phosphor-icons/react/dist/csr/TextAa";
+import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
+import type { Icon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -38,6 +36,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  CARD_PALETTES,
   CATALOG,
   type CatalogEntry,
   type EngineFamily,
@@ -76,43 +75,6 @@ const TAG_TONES: Record<TagTone, string> = {
   amber: "bg-[#85642f] text-[#fbf5e8]",
   rose: "bg-[#9c5d63] text-[#fbf2f0]",
   teal: "bg-[#3f7370] text-[#f4f1ea]",
-};
-
-// Muted gradients: darker bottom-left, slightly brighter top-right for a soft shine.
-// `ink` matches the bottom-left stop and is used as text color on white buttons.
-export const CARD_PALETTES: Record<EngineFamily, { gradient: string; ink: string }> = {
-  relational: {
-    gradient: "bg-linear-to-tr from-[#522a2d] via-[#653539] to-[#7a4145]",
-    ink: "#522a2d",
-  },
-  document: {
-    gradient: "bg-linear-to-tr from-[#243a2c] via-[#304a38] to-[#3d5c46]",
-    ink: "#243a2c",
-  },
-  vector: {
-    gradient: "bg-linear-to-tr from-[#332e4f] via-[#423c63] to-[#524a78]",
-    ink: "#332e4f",
-  },
-  keyValue: {
-    gradient: "bg-linear-to-tr from-[#4d3819] via-[#604623] to-[#73552c]",
-    ink: "#4d3819",
-  },
-  analytics: {
-    gradient: "bg-linear-to-tr from-[#223348] via-[#2c435b] to-[#37536f]",
-    ink: "#223348",
-  },
-  wideColumn: {
-    gradient: "bg-linear-to-tr from-[#4a3321] via-[#5d402a] to-[#705035]",
-    ink: "#4a3321",
-  },
-  graph: {
-    gradient: "bg-linear-to-tr from-[#1f403c] via-[#29524d] to-[#356660]",
-    ink: "#1f403c",
-  },
-  timeSeries: {
-    gradient: "bg-linear-to-tr from-[#213b45] via-[#2b4c59] to-[#365e6e]",
-    ink: "#213b45",
-  },
 };
 
 const FAMILY_LABELS: Record<EngineFamily, string> = {
@@ -889,62 +851,6 @@ function InstallProgress({
           {Math.round(clamped)}%
         </span>
       </span>
-    </div>
-  );
-}
-
-/**
- * Loading placeholder that mirrors the hub layout: search + filter controls,
- * then category headers and engine card silhouettes.
- */
-export function HubSkeleton() {
-  return (
-    <div role="status" aria-label="Loading databases" className="flex flex-col gap-5">
-      <div className="flex items-center gap-3">
-        <div className="skeleton-shimmer h-10 flex-1 rounded-xl" />
-        <div className="skeleton-shimmer h-10 w-44 rounded-xl" />
-      </div>
-      {[0, 1].map((section) => (
-        <section key={section} aria-hidden="true" className="flex flex-col gap-3">
-          <div className="flex items-center gap-3 px-0.5">
-            <div className="skeleton-shimmer size-10 shrink-0 rounded-[30%] [corner-shape:squircle]" />
-            <div className="flex flex-1 flex-col gap-1.5">
-              <div className="skeleton-shimmer h-5 w-36 rounded-md" />
-              <div className="skeleton-shimmer h-3.5 w-full max-w-[34rem] rounded-md" />
-            </div>
-          </div>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {[0, 1, 2].map((card) => (
-              <SkeletonCard key={card} />
-            ))}
-          </div>
-        </section>
-      ))}
-      <span className="sr-only">Loading…</span>
-    </div>
-  );
-}
-
-function SkeletonCard() {
-  return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border/70 bg-card p-4 shadow-xs">
-      <div className="flex items-start gap-3">
-        <div className="skeleton-shimmer size-11 shrink-0 rounded-[30%] [corner-shape:squircle]" />
-        <div className="flex flex-1 flex-col gap-2 pt-1">
-          <div className="skeleton-shimmer h-4 w-28 rounded-md" />
-          <div className="skeleton-shimmer h-3 w-24 rounded-md" />
-        </div>
-      </div>
-      <div className="flex flex-1 flex-col gap-2">
-        <div className="skeleton-shimmer h-3 w-full rounded-md" />
-        <div className="skeleton-shimmer h-3 w-3/4 rounded-md" />
-      </div>
-      <div className="flex gap-1.5">
-        <div className="skeleton-shimmer h-5 w-16 rounded-full" />
-        <div className="skeleton-shimmer h-5 w-12 rounded-full" />
-        <div className="skeleton-shimmer h-5 w-20 rounded-full" />
-      </div>
-      <div className="skeleton-shimmer h-10 w-full rounded-lg" />
     </div>
   );
 }
