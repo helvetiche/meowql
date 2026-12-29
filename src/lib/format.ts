@@ -13,3 +13,15 @@ export function formatBytes(bytes: number, decimals = 1): string {
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
+
+const DECIMAL_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const COMPACT_FORMAT = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+/** Formats stat values and chart labels, e.g. 1234.5 -> "1,234.5" or "1.2K". */
+export function formatNumber(value: number, compact = false): string {
+  if (!Number.isFinite(value)) return "—";
+  return compact ? COMPACT_FORMAT.format(value) : DECIMAL_FORMAT.format(value);
+}

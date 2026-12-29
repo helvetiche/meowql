@@ -3,6 +3,8 @@ mod sql;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -18,14 +20,116 @@ use crate::process;
 const READY_TIMEOUT: Duration = Duration::from_secs(45);
 const STARTUP_POLL: Duration = Duration::from_millis(200);
 const REQUIRED_TOOLS: [&str; 3] = ["initdb", "pg_ctl", "postgres"];
+/// Idle connections are released after this long so an unused app keeps no idle server backend.
+const POOL_IDLE_TTL: Duration = Duration::from_secs(60);
+const POOL_MAX_IDLE: usize = 4;
+
+#[derive(Clone, PartialEq, Eq)]
+struct ConnectionKey {
+    host: String,
+    port: u16,
+    username: String,
+    password: String,
+    database: String,
+}
+
+impl From<&ConnectionInfo> for ConnectionKey {
+    fn from(conn: &ConnectionInfo) -> Self {
+        Self {
+            host: conn.host.clone(),
+            port: conn.port,
+            username: conn.username.clone(),
+            password: conn.password.clone(),
+            database: conn.database.clone(),
+        }
+    }
+}
+
+struct PooledConnection {
+    key: ConnectionKey,
+    session: sql::Session,
+    idle_since: Instant,
+}
+
+/// Small idle pool of authenticated connections. Opening a connection on Windows costs well over
+/// 100 ms (process spawn + SCRAM), while reusing one is sub-millisecond.
+struct ConnectionPool {
+    idle: StdMutex<Vec<PooledConnection>>,
+    reaper_started: AtomicBool,
+}
+
+impl ConnectionPool {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            idle: StdMutex::new(Vec::new()),
+            reaper_started: AtomicBool::new(false),
+        })
+    }
+
+    fn is_usable(entry: &PooledConnection, now: Instant) -> bool {
+        !entry.session.is_closed()
+            && now.saturating_duration_since(entry.idle_since) < POOL_IDLE_TTL
+    }
+
+    fn checkout(&self, key: &ConnectionKey) -> Option<sql::Session> {
+        let mut idle = self.idle.lock().unwrap_or_else(|err| err.into_inner());
+        let now = Instant::now();
+        let position = idle.iter().position(|entry| entry.key == *key && Self::is_usable(entry, now));
+        let session = position.map(|index| idle.swap_remove(index).session);
+        idle.retain(|entry| Self::is_usable(entry, now));
+        session
+    }
+
+    fn checkin(self: &Arc<Self>, key: ConnectionKey, session: sql::Session) {
+        {
+            let mut idle = self.idle.lock().unwrap_or_else(|err| err.into_inner());
+            let now = Instant::now();
+            idle.retain(|entry| entry.key != key && Self::is_usable(entry, now));
+            if idle.len() < POOL_MAX_IDLE {
+                idle.push(PooledConnection {
+                    key,
+                    session,
+                    idle_since: now,
+                });
+            }
+        }
+        self.ensure_reaper();
+    }
+
+    fn reap(&self) {
+        let now = Instant::now();
+        let mut idle = self.idle.lock().unwrap_or_else(|err| err.into_inner());
+        idle.retain(|entry| Self::is_usable(entry, now));
+    }
+
+    fn ensure_reaper(self: &Arc<Self>) {
+        if self.reaper_started.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let pool = Arc::downgrade(self);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(POOL_IDLE_TTL).await;
+                let Some(pool) = pool.upgrade() else {
+                    break;
+                };
+                pool.reap();
+            }
+        });
+    }
+}
 
 /// PostgreSQL engine adapter. Everything PostgreSQL-specific (EDB archive layout, initdb flags,
 /// configuration files, pg_ctl, wire protocol) is contained in this module.
-pub struct PostgresEngine;
+pub struct PostgresEngine {
+    pool: Arc<ConnectionPool>,
+}
 
 impl PostgresEngine {
     pub fn new() -> Self {
-        Self
+        Self {
+            pool: ConnectionPool::new(),
+        }
     }
 }
 
@@ -64,6 +168,8 @@ fn runtime_entry_path(archive_path: &str) -> Option<String> {
     keep.then(|| rel.to_string())
 }
 
+/// Desktop-friendly resource limits: defaults assume a shared server (128 MB shared buffers,
+/// 100 connections, LLVM JIT, 8 parallel workers). A local single-user workspace needs far less.
 fn render_main_conf(port: u16) -> String {
     format!(
         "# Managed by MeowQL; edits are overwritten.\n\
@@ -71,6 +177,16 @@ fn render_main_conf(port: u16) -> String {
          port = {port}\n\
          password_encryption = 'scram-sha-256'\n\
          ssl = off\n\
+         huge_pages = off\n\
+         shared_buffers = 32MB\n\
+         max_connections = 20\n\
+         work_mem = 4MB\n\
+         maintenance_work_mem = 32MB\n\
+         autovacuum_work_mem = 16MB\n\
+         autovacuum_max_workers = 2\n\
+         max_parallel_workers = 2\n\
+         max_parallel_workers_per_gather = 1\n\
+         jit = off\n\
          logging_collector = off\n"
     )
 }
@@ -445,7 +561,25 @@ impl EngineRuntime for PostgresEngine {
     }
 
     async fn query(&self, conn: &ConnectionInfo, sql: &str) -> Result<QueryResult> {
-        self::sql::query(conn, sql).await
+        let key = ConnectionKey::from(conn);
+        if let Some(session) = self.pool.checkout(&key) {
+            return match self::sql::query_on(&session.client, sql).await {
+                Ok(result) => {
+                    // A capped response dropped its stream mid-batch, so that session must close.
+                    if !result.results.iter().any(|set| set.truncated) {
+                        self.pool.checkin(key, session);
+                    }
+                    Ok(result)
+                }
+                Err(err) => Err(err),
+            };
+        }
+        let session = self::sql::connect_session(conn, self::sql::QUERY_CONNECT_TIMEOUT).await?;
+        let result = self::sql::query_on(&session.client, sql).await?;
+        if !result.results.iter().any(|set| set.truncated) {
+            self.pool.checkin(key, session);
+        }
+        Ok(result)
     }
 
     fn connection_uri(&self, conn: &ConnectionInfo) -> String {
@@ -513,6 +647,9 @@ mod tests {
         assert!(managed.contains("port = 55002"));
         assert!(managed.contains("listen_addresses = '127.0.0.1'"));
         assert!(managed.contains("scram-sha-256"));
+        assert!(managed.contains("shared_buffers = 32MB"));
+        assert!(managed.contains("max_connections = 20"));
+        assert!(managed.contains("jit = off"));
         let hba = std::fs::read_to_string(conf.join("pg_hba.conf")).unwrap();
         assert!(hba.contains("host    all       all   127.0.0.1/32    scram-sha-256"));
         assert!(!hba.contains("trust"));

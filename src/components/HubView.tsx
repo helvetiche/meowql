@@ -194,7 +194,7 @@ function sortEntries(entries: CatalogEntry[], sort: SortKey): CatalogEntry[] {
 }
 
 const CARD_CLASS =
-  "card-enter gap-3 text-white shadow-[0_10px_24px_-8px_rgba(19,35,61,0.35),0_2px_6px_-1px_rgba(19,35,61,0.2),inset_0_1px_0_rgba(255,255,255,0.2)]";
+  "card-enter gap-3 text-white shadow-[0_10px_24px_-8px_rgba(19,35,61,0.35),0_2px_6px_-1px_rgba(19,35,61,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] [transform:translateZ(0)]";
 const CARD_BUTTON =
   "h-10 w-full text-[13px] bg-white text-[color:var(--card-ink)] hover:bg-white/90 disabled:opacity-100";
 

@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { WarningCircleIcon, XCircleIcon } from "@phosphor-icons/react";
 import { api, errorMessage } from "@/lib/api";
+import { SALES_SAMPLE_QUERY, SALES_SAMPLE_SEED_SQL } from "@/lib/sampleData";
+import { previewTableSql } from "@/lib/sql";
+import { cn } from "@/lib/utils";
+import {
+  ACTIVITY_LIMIT,
+  buildActivityEntries,
+  loadActivity,
+  saveActivity,
+  type ActivityEntry,
+} from "@/lib/notifications";
+import { loadWorkspace, saveWorkspace } from "@/lib/workspace";
 import type {
   EngineInfo,
   InstanceInfo,
@@ -30,14 +41,17 @@ import {
 import { Input } from "@/components/ui/input";
 import { HubSkeleton, HubView } from "@/components/HubView";
 import { ConsoleView } from "@/components/ConsoleView";
+import { NotificationBar } from "@/components/NotificationBar";
 import { TabBar, type WorkspaceTab } from "@/components/TabBar";
 
 const DEFAULT_SQL = "SELECT version();";
 const HUB_TAB: WorkspaceTab = { id: "hub", kind: "hub", title: "Database Hub" };
 // Quoted identifiers allow anything, but lowercase snake_case keeps URLs and tabs predictable.
 const VALID_DATABASE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
+// Statements that may change tables or row counts; only these refresh the sidebar.
+const DATA_CHANGE_SQL = /\b(insert|update|delete|create|alter|drop|truncate|merge|copy)\b/i;
 
-type Busy = null | "install" | "start" | "stop" | "query" | "uninstall";
+type Busy = null | "install" | "start" | "stop" | "restart" | "query" | "uninstall";
 
 interface TabSession {
   sql: string;
@@ -49,12 +63,23 @@ const EMPTY_SESSION: TabSession = { sql: DEFAULT_SQL, result: null, queryError: 
 
 const databaseTabId = (instanceId: string, database: string) => `db:${instanceId}:${database}`;
 
+const SAVED_WORKSPACE = loadWorkspace();
+const INITIAL_TABS: WorkspaceTab[] = [HUB_TAB, ...(SAVED_WORKSPACE?.tabs ?? [])];
+const INITIAL_ACTIVE_TAB_ID = SAVED_WORKSPACE?.activeTabId ?? HUB_TAB.id;
+const INITIAL_SESSIONS: Record<string, TabSession> = Object.fromEntries(
+  (SAVED_WORKSPACE?.tabs ?? []).map((tab) => [
+    tab.id,
+    { ...EMPTY_SESSION, sql: SAVED_WORKSPACE?.sqlByTab[tab.id] ?? DEFAULT_SQL },
+  ]),
+);
+
 export default function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tabs, setTabs] = useState<WorkspaceTab[]>([HUB_TAB]);
-  const [activeTabId, setActiveTabId] = useState<string>(HUB_TAB.id);
-  const [sessions, setSessions] = useState<Record<string, TabSession>>({});
+  const [tabs, setTabs] = useState<WorkspaceTab[]>(INITIAL_TABS);
+  const [activeTabId, setActiveTabId] = useState<string>(INITIAL_ACTIVE_TAB_ID);
+  const [sessions, setSessions] = useState<Record<string, TabSession>>(INITIAL_SESSIONS);
+  const [schemaVersion, setSchemaVersion] = useState(0);
   const [busy, setBusy] = useState<Busy>(null);
   const [progress, setProgress] = useState<RuntimeEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +88,13 @@ export default function App() {
   const [newDatabaseName, setNewDatabaseName] = useState("");
   const [newDatabaseError, setNewDatabaseError] = useState<string | null>(null);
   const [creatingDatabase, setCreatingDatabase] = useState(false);
+  const [activity, setActivity] = useState<ActivityEntry[]>(loadActivity);
+
+  const recordChanges = useCallback((changes: ActivityEntry[]) => {
+    if (changes.length === 0) return;
+    // Newest first; a single batch is reversed so its last statement is the newest.
+    setActivity((prev) => [...changes.slice().reverse(), ...prev].slice(0, ACTIVITY_LIMIT));
+  }, []);
 
   const refresh = useCallback(async (): Promise<Overview | null> => {
     try {
@@ -108,17 +140,44 @@ export default function App() {
           ...prev,
           [tabId]: { ...(prev[tabId] ?? EMPTY_SESSION), result, queryError: null },
         }));
+        recordChanges(
+          buildActivityEntries(statement, result, {
+            instanceId,
+            database: database ?? "",
+            at: Date.now(),
+          }),
+        );
       } catch (err) {
         setSessions((prev) => ({
           ...prev,
           [tabId]: { ...(prev[tabId] ?? EMPTY_SESSION), result: null, queryError: errorMessage(err) },
         }));
       } finally {
+        if (DATA_CHANGE_SQL.test(statement)) {
+          setSchemaVersion((version) => version + 1);
+        }
         setBusy(null);
       }
     },
-    [],
+    [recordChanges],
   );
+
+  // Remember open tabs, the active tab and each tab's SQL across restarts.
+  useEffect(() => {
+    const databaseTabs = tabs.filter((tab) => tab.kind === "database");
+    saveWorkspace({
+      tabs: databaseTabs,
+      activeTabId,
+      sqlByTab: Object.fromEntries(
+        databaseTabs.map((tab) => [tab.id, sessions[tab.id]?.sql ?? DEFAULT_SQL]),
+      ),
+    });
+  }, [tabs, activeTabId, sessions]);
+
+  // Keep the activity log across restarts.
+  useEffect(() => {
+    saveActivity(activity);
+  }, [activity]);
 
   // Subscribe to runtime progress and load the current state on startup.
   useEffect(() => {
@@ -149,8 +208,11 @@ export default function App() {
     }));
   }
 
-  /** Opens (or focuses) a tab connected to one database of an instance. */
-  function openDatabaseTab(target: InstanceInfo, database: string) {
+  /**
+   * Opens (or focuses) a tab connected to one database of an instance. When initialSql is
+   * given (e.g. inspecting a table from the activity log) it replaces the editor text and runs.
+   */
+  function openDatabaseTab(target: InstanceInfo, database: string, initialSql?: string) {
     const id = databaseTabId(target.id, database);
     setTabs((prev) =>
       prev.some((tab) => tab.id === id)
@@ -169,10 +231,39 @@ export default function App() {
     );
     setActiveTabId(id);
     const existing = sessions[id];
-    const hasResult = Boolean(existing?.result) || Boolean(existing?.queryError);
-    if (target.status === "running" && !hasResult) {
-      void execute(id, target.id, database, DEFAULT_SQL);
+    const sql = initialSql ?? existing?.sql ?? DEFAULT_SQL;
+    if (existing?.sql !== sql) {
+      patchSession(id, initialSql ? { sql, result: null, queryError: null } : { sql });
     }
+    const hasResult = Boolean(existing?.result) || Boolean(existing?.queryError);
+    if (target.status === "running" && (initialSql || !hasResult)) {
+      void execute(id, target.id, database, sql);
+    }
+  }
+
+  function markActivityRead() {
+    setActivity((prev) =>
+      prev.some((entry) => !entry.read)
+        ? prev.map((entry) => (entry.read ? entry : { ...entry, read: true }))
+        : prev,
+    );
+  }
+
+  /** Opens the affected table in its database tab so the user can inspect the new data. */
+  function handleInspectActivity(entry: ActivityEntry) {
+    setActivity((prev) =>
+      entry.read || !prev.some((item) => item.id === entry.id)
+        ? prev
+        : prev.map((item) => (item.id === entry.id ? { ...item, read: true } : item)),
+    );
+    if (!entry.table || !entry.instanceId || !entry.database || !overview) return;
+    const target = overview.instances.find((item) => item.id === entry.instanceId);
+    if (!target) return;
+    openDatabaseTab(
+      target,
+      entry.database,
+      previewTableSql(entry.schema ?? "public", entry.table),
+    );
   }
 
   /** Closing a tab only closes its view; the database keeps running. */
@@ -232,7 +323,15 @@ export default function App() {
     setCreatingDatabase(true);
     setNewDatabaseError(null);
     try {
-      await api.query(target.id, `CREATE DATABASE "${name}";`);
+      const sql = `CREATE DATABASE "${name}";`;
+      const result = await api.query(target.id, sql);
+      recordChanges(
+        buildActivityEntries(sql, result, {
+          instanceId: target.id,
+          database: target.connection.database,
+          at: Date.now(),
+        }),
+      );
       setNewDatabaseTarget(null);
       openDatabaseTab(target, name);
     } catch (err) {
@@ -248,6 +347,20 @@ export default function App() {
     try {
       if (action === "start") await api.start(target.id);
       else await api.stop(target.id);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      await refresh();
+      setBusy(null);
+    }
+  }
+
+  async function handleRestart(target: InstanceInfo) {
+    setBusy("restart");
+    setError(null);
+    try {
+      await api.stop(target.id);
+      await api.start(target.id);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -278,16 +391,80 @@ export default function App() {
   const instance = overview?.instances[0] ?? null;
   const installing = busy === "install";
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? HUB_TAB;
-  const activeInstance =
-    activeTab.kind === "database" && overview
-      ? (overview.instances.find((item) => item.id === activeTab.instanceId) ?? null)
-      : null;
-  const showConsole = activeTab.kind === "database" && activeInstance !== null;
-  const activeDatabase = activeTab.database ?? activeInstance?.connection.database ?? "";
-  const activeSession = sessions[activeTab.id] ?? EMPTY_SESSION;
+  // Every open database tab stays mounted (hidden when inactive) so switching back keeps
+  // the sidebar's tables, filters, sort and scroll state without re-querying the engine.
+  const databaseTabs = tabs.flatMap((tab) => {
+    if (tab.kind !== "database") return [];
+    const tabInstance = overview?.instances.find((item) => item.id === tab.instanceId);
+    if (!tabInstance) return [];
+    return [
+      { tab, instance: tabInstance, database: tab.database ?? tabInstance.connection.database },
+    ];
+  });
+  const showConsole = databaseTabs.some(({ tab }) => tab.id === activeTab.id);
+
+  /** Seeds the disposable sales_demo table (50 rows) and selects it in that tab. */
+  async function handleLoadSalesSample(tabId: string, instanceId: string, database: string) {
+    setBusy("query");
+    try {
+      const seedResult = await api.query(instanceId, SALES_SAMPLE_SEED_SQL, database);
+      recordChanges(
+        buildActivityEntries(SALES_SAMPLE_SEED_SQL, seedResult, {
+          instanceId,
+          database,
+          at: Date.now(),
+        }),
+      );
+    } catch (err) {
+      setSessions((prev) => ({
+        ...prev,
+        [tabId]: {
+          ...(prev[tabId] ?? EMPTY_SESSION),
+          result: null,
+          queryError: errorMessage(err),
+        },
+      }));
+      setBusy(null);
+      return;
+    }
+    setSchemaVersion((version) => version + 1);
+    setSessions((prev) => ({
+      ...prev,
+      [tabId]: {
+        ...(prev[tabId] ?? EMPTY_SESSION),
+        sql: SALES_SAMPLE_QUERY,
+        queryError: null,
+      },
+    }));
+    await execute(tabId, instanceId, database, SALES_SAMPLE_QUERY);
+  }
+
+  /** Replaces that tab's SQL and runs it (table previews, applied filters). */
+  function handleRunSql(tabId: string, instanceId: string, database: string, text: string) {
+    patchSession(tabId, { sql: text });
+    void execute(tabId, instanceId, database, text);
+  }
+
+  const errorBanner = error && (
+    <div
+      className="flex items-start gap-2.5 rounded-2xl bg-destructive-soft px-4 py-3 text-sm text-destructive-ink"
+      role="alert"
+    >
+      <WarningCircleIcon size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1 font-normal whitespace-pre-wrap break-words">{error}</span>
+      <button
+        type="button"
+        aria-label="Dismiss error"
+        onClick={() => setError(null)}
+        className="shrink-0 cursor-pointer rounded-md p-0.5 opacity-70 transition-opacity hover:opacity-100"
+      >
+        <XCircleIcon size={18} aria-hidden="true" />
+      </button>
+    </div>
+  );
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background">
+    <div className="relative flex h-screen flex-col overflow-hidden border border-primary/35 bg-background">
       <TabBar
         tabs={tabs}
         activeTabId={activeTab.id}
@@ -300,70 +477,73 @@ export default function App() {
         onGoToHub={() => setActiveTabId(HUB_TAB.id)}
       />
 
-      <main className="app-backdrop min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-3.5 px-4 pb-11 pt-7">
-          {error && (
-            <div
-              className="flex items-start gap-2.5 rounded-2xl bg-destructive-soft px-4 py-3 text-sm text-destructive-ink"
-              role="alert"
-            >
-              <WarningCircleIcon size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{error}</span>
-              <button
-                type="button"
-                aria-label="Dismiss error"
-                onClick={() => setError(null)}
-                className="shrink-0 cursor-pointer rounded-md p-0.5 opacity-70 transition-opacity hover:opacity-100"
-              >
-                <XCircleIcon size={18} aria-hidden="true" />
-              </button>
-            </div>
-          )}
+      <main
+        className={cn("min-h-0 flex-1", showConsole ? "overflow-hidden" : "overflow-y-auto")}
+      >
+        {engine &&
+          databaseTabs.map(({ tab, instance: tabInstance, database }) => {
+            const active = tab.id === activeTab.id;
+            const session = sessions[tab.id] ?? EMPTY_SESSION;
+            return (
+              <div key={tab.id} className={cn("h-full", !active && "hidden")}>
+                <ConsoleView
+                  engineName={engine.name}
+                  instance={tabInstance}
+                  database={database}
+                  busy={busy}
+                  sql={session.sql}
+                  result={session.result}
+                  queryError={session.queryError}
+                  schemaVersion={schemaVersion}
+                  banner={active ? errorBanner : undefined}
+                  onSqlChange={(value) => patchSession(tab.id, { sql: value })}
+                  onRun={() => void execute(tab.id, tabInstance.id, database, session.sql)}
+                  onLoadSample={() =>
+                    void handleLoadSalesSample(tab.id, tabInstance.id, database)
+                  }
+                  onPreviewTable={(schema, table) =>
+                    handleRunSql(tab.id, tabInstance.id, database, previewTableSql(schema, table))
+                  }
+                  onApplyQuery={(text) => handleRunSql(tab.id, tabInstance.id, database, text)}
+                  onStart={() => void handleLifecycle("start", tabInstance)}
+                  onRestart={() => void handleRestart(tabInstance)}
+                  onStop={() => void handleLifecycle("stop", tabInstance)}
+                />
+              </div>
+            );
+          })}
 
-          {overview === null ? (
-            loadError ? (
-              <div className="flex flex-col items-center justify-center gap-3 px-5 py-24 text-center text-sm text-muted-foreground">
-                <WarningCircleIcon size={22} aria-hidden="true" />
-                <p className="max-w-[64ch] whitespace-pre-wrap break-words">{loadError}</p>
-                <Button variant="secondary" onClick={() => void refresh()}>
-                  Try again
-                </Button>
+        {!showConsole && (
+          <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-3.5 px-4 pb-11 pt-7">
+            {errorBanner}
+            {overview === null ? (
+              loadError ? (
+                <div className="flex flex-col items-center justify-center gap-3 px-5 py-24 text-center text-sm text-muted-foreground">
+                  <WarningCircleIcon size={22} aria-hidden="true" />
+                  <p className="max-w-[64ch] whitespace-pre-wrap break-words">{loadError}</p>
+                  <Button variant="secondary" onClick={() => void refresh()}>
+                    Try again
+                  </Button>
+                </div>
+              ) : (
+                <HubSkeleton />
+              )
+            ) : !engine ? (
+              <div className="px-5 py-24 text-center text-sm text-muted-foreground">
+                No engines configured.
               </div>
             ) : (
-              <HubSkeleton />
-            )
-          ) : !engine ? (
-            <div className="px-5 py-24 text-center text-sm text-muted-foreground">
-              No engines configured.
-            </div>
-          ) : showConsole && activeInstance ? (
-            <ConsoleView
-              engineName={engine.name}
-              instance={activeInstance}
-              database={activeDatabase}
-              busy={busy}
-              sql={activeSession.sql}
-              result={activeSession.result}
-              queryError={activeSession.queryError}
-              onSqlChange={(value) => patchSession(activeTab.id, { sql: value })}
-              onRun={() =>
-                void execute(activeTab.id, activeInstance.id, activeDatabase, activeSession.sql)
-              }
-              onStart={() => void handleLifecycle("start", activeInstance)}
-              onStop={() => void handleLifecycle("stop", activeInstance)}
-              onUninstall={() => setConfirmUninstall(true)}
-            />
-          ) : (
-            <HubView
-              liveEngine={engine}
-              instance={instance}
-              installing={installing}
-              progress={progress}
-              onInstall={() => void handleInstall(engine)}
-              onOpen={() => instance && openDatabaseTab(instance, instance.connection.database)}
-            />
-          )}
-        </div>
+              <HubView
+                liveEngine={engine}
+                instance={instance}
+                installing={installing}
+                progress={progress}
+                onInstall={() => void handleInstall(engine)}
+                onOpen={() => instance && openDatabaseTab(instance, instance.connection.database)}
+              />
+            )}
+          </div>
+        )}
 
         {engine && instance && (
           <AlertDialog open={confirmUninstall} onOpenChange={setConfirmUninstall}>
@@ -393,6 +573,13 @@ export default function App() {
           </AlertDialog>
         )}
       </main>
+
+      <NotificationBar
+        entries={activity}
+        onInspect={handleInspectActivity}
+        onMarkRead={markActivityRead}
+        onClear={() => setActivity([])}
+      />
 
       <Dialog
         open={newDatabaseTarget !== null}

@@ -11,6 +11,7 @@ import {
 import { api, errorMessage } from "@/lib/api";
 import { CATALOG, type CatalogEntry } from "@/lib/catalog";
 import { CARD_PALETTES } from "@/components/HubView";
+import { LIST_DATABASES_SQL, parseDatabases } from "@/lib/sql";
 import { cn } from "@/lib/utils";
 import type { EngineInfo, InstanceInfo } from "@/lib/types";
 import { Input } from "@/components/ui/input";
@@ -34,9 +35,6 @@ export interface WorkspaceTab {
   /** Database a database tab is connected to. */
   database?: string;
 }
-
-const LIST_DATABASES_SQL =
-  "SELECT datname FROM pg_database WHERE datistemplate = false AND datallowconn = true ORDER BY datname;";
 
 /** How many placeholder engines are listed before collapsing the rest into "N+ others". */
 const MAX_NOT_DOWNLOADED = 3;
@@ -88,10 +86,7 @@ export function TabBar({
     setDatabasesError(null);
     try {
       const result = await api.query(instanceId, LIST_DATABASES_SQL);
-      const names = (result.results[0]?.rows ?? [])
-        .map((row) => row[0])
-        .filter((name): name is string => Boolean(name));
-      setDatabases(names);
+      setDatabases(parseDatabases(result));
     } catch (err) {
       setDatabases(null);
       setDatabasesError(errorMessage(err));

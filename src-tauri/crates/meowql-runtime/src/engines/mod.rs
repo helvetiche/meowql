@@ -42,6 +42,8 @@ pub struct ResultSet {
     pub columns: Vec<String>,
     pub rows: Vec<Vec<Option<String>>>,
     pub row_count: u64,
+    /// True when the row or byte budget stopped this set early; the rest was not transferred.
+    pub truncated: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

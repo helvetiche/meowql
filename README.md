@@ -13,7 +13,7 @@ Milestone 1 ships PostgreSQL 18.7 on Windows x64, presented inside a store-style
 - **Managed local cluster** — `initdb` with a generated password, `scram-sha-256` authentication, loopback-only (`127.0.0.1`) access, port 5432 when free or an OS-assigned free port otherwise.
 - **Lifecycle** — start/stop with readiness polling and health checks, graceful stop when MeowQL exits, and adoption of a still-running server after an unclean exit. Retrying **Install** resumes after a partial failure.
 - **Browser-style workspace tabs** — a Chrome-style tab strip at the very top with a pinned **Database Hub** tab on the far left and one closable tab per open database (closing a tab keeps the server running). The **`+`** button opens a searchable new-tab menu: PostgreSQL (with a click-through panel listing the server's real databases plus **New database…**, which creates a database and opens it in a new tab) and the not-yet-supported engines shown dimmed (3 listed, the rest collapsed into `N+ others` linking to the hub). Each tab keeps its own SQL text and results.
-- **SQL console** — run arbitrary SQL (`Ctrl+Enter`), including multiple statements; result tables (NULLs shown distinctly), affected row counts, timing and PostgreSQL error messages. Right after install it automatically runs `SELECT version();`.
+- **Data workspace** — the left rail lists the selected database's tables and views; clicking one previews up to 100 rows. A query bar above the results runs any SQL (`Enter`), a funnel button detects the table in the query, reads its columns and data types, and builds type-aware WHERE filters, and results render in a sortable data grid (NULLs shown distinctly) with an auto-chart view (KPI tiles, time trend, category breakdowns) and PostgreSQL error messages. A sample sales table can be loaded for a quick tour.
 - **Clean uninstall** — stops the server and deletes the cluster data, binaries and cached archives.
 
 macOS and Linux are not available yet: the catalog only has a verified artifact for Windows x64 and the UI says so on other platforms. Most of the runtime is already portable; adding a platform means adding a release entry in `catalog.rs` (plus tar.gz extraction if that distribution is not a zip).
@@ -39,8 +39,13 @@ src/                            React + TypeScript UI
   components/ui/                shadcn/ui components (Radix primitives, Tailwind CSS v4)
   components/HubView.tsx        Download-hub grid: real PostgreSQL card + mock engine cards
   components/TabBar.tsx         Chrome-style tab strip + "+" new-tab menu (search, engine panel)
-  components/ConsoleView.tsx    Connection bar, SQL editor, results table (one database per tab)
-  index.css                     Tailwind entry, shadcn theme tokens, grid/vignette backdrop
+  components/ConsoleView.tsx    Database workspace: results panel (data grid + auto charts)
+  components/DatabaseSidebar.tsx  Edge-to-edge left rail: database header + actions, search, tables/views
+  components/ResultTable.tsx    Sortable result grid (sticky header, type-aware cells)
+  components/ResultChart.tsx    Auto visuals for a result set: KPIs, trend, donut/bar charts
+  lib/sql.ts                    Shared explorer SQL (list databases/tables, preview query)
+  lib/resultData.ts             Column inference + chart aggregation helpers (+ node test)
+  index.css                     Tailwind entry, shadcn theme tokens
   App.tsx                       State, hub/console navigation, uninstall dialog
 ```
 
@@ -96,6 +101,6 @@ To run the E2E test against a pre-downloaded archive (its checksum is still veri
 - The hub's non-PostgreSQL cards are mock data: their versions, sizes, descriptions and tags are placeholders, and their "Coming soon" buttons do nothing.
 - The UI uses shadcn/ui (Radix + Tailwind CSS v4), Poppins (bundled via Fontsource) and Phosphor icons.
 - One engine, one instance: the manager supports multiple instances/engines, but only PostgreSQL is wired to the UI.
-- Query results are buffered in memory (simple query protocol) and rendered as text; very large result sets are not streamed or row-capped yet.
+- Query results are buffered in memory (simple query protocol) and rendered in a sortable data grid with an auto-chart view (KPI tiles, time trend, category donut/bar breakdowns); very large result sets are not streamed or row-capped yet.
 - Closing MeowQL stops the database server; launching it again shows **Start server**. A tray/background mode would be the natural upgrade.
 - The frontend has no automated test runner; the runtime layer carries the unit and E2E tests, and the UI flow was exercised against the real app during development.

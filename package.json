@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "test": "node --test src/lib/notifications.test.ts src/lib/resultData.test.ts src/lib/sql.test.ts src/lib/workspace.test.ts",
     "tauri": "tauri"
   },
   "dependencies": {
